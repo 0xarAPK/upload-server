@@ -22,6 +22,18 @@ class FileUploadHandler(BaseHTTPRequestHandler):
         self.upload_dir = upload_dir
         super().__init__(*args, **kwargs)
 
+    def _secure_join(self, base_dir: str, filename: str) -> str:
+        """Safely join a filename to base_dir ensuring it stays within base_dir.
+
+        Prevents directory traversal by normalizing the path and verifying
+        it remains inside the intended upload directory.
+        """
+        base_abs = os.path.abspath(base_dir)
+        candidate_path = os.path.normpath(os.path.join(base_abs, filename))
+        if not candidate_path.startswith(base_abs + os.sep):
+            raise ValueError("Invalid filename path")
+        return candidate_path
+
     def do_GET(self):
         """Handle GET requests - show simple status page"""
         self.send_response(200)
@@ -86,16 +98,21 @@ Invoke-WebRequest -Uri "http://your-linux-ip:8080/upload" -Method POST -InFile "
             # Ensure upload directory exists
             os.makedirs(self.upload_dir, exist_ok=True)
 
-            # Full path for the uploaded file
-            file_path = os.path.join(self.upload_dir, filename)
-
-            # Handle file conflicts
-            counter = 1
-            base_path = file_path
-            while os.path.exists(file_path):
-                name, ext = os.path.splitext(base_path)
-                file_path = f"{name}_{counter}{ext}"
-                counter += 1
+            # Build a safe path for the uploaded file inside the upload directory
+            try:
+                counter = 1
+                base_name, ext = os.path.splitext(filename)
+                candidate_name = filename
+                while True:
+                    candidate_path = self._secure_join(self.upload_dir, candidate_name)
+                    if not os.path.exists(candidate_path):
+                        file_path = candidate_path
+                        break
+                    candidate_name = f"{base_name}_{counter}{ext}"
+                    counter += 1
+            except ValueError:
+                self.send_error(400, "Invalid filename")
+                return
 
             # Read and save the file
             with open(file_path, "wb") as f:
