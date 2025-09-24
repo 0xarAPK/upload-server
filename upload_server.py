@@ -5,15 +5,11 @@ Usage: python3 upload_server.py [port] [upload_directory]
 Default: port 8080, uploads to ./uploads/
 """
 
-import cgi
 import json
 import os
-import shutil
 import sys
-import tempfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs
 
 
 class FileUploadHandler(BaseHTTPRequestHandler):
